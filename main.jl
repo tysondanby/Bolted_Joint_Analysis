@@ -1,10 +1,4 @@
-A_m = 10
-E_m = 10E6
-A_b = .1
-E_b = 200E6
-L_b = 0.1
-L_m = 0.08
-Preload = 10000
+using LMStructures, Plots
 
 function plot_side_by_side_heatmaps(x, y, z0, z1; 
                                     title0="Matrix Z0", 
@@ -33,25 +27,20 @@ function plot_side_by_side_heatmaps(x, y, z0, z1;
 end
 
 
+# Outside loads [N] that open the joint, crush the sandwich (negative: compression) and break the bolt.
+# Two assumptions make this optimistic:
+#  - The full sandwich area carries the clamping load. Around a small bolt it spreads only as a cone
+#    (LMStructures.frustum_stiffness), so the real sandwich is softer and more highly loaded near the hole.
+#  - Bolt strength uses the full shank area. Threads leave less (LMStructures.tensile_stress_area):
+#    about 29 % less for a #10-32 bolt.
 function getfailuremodes(Preload,sandwichthickness,sandwichlength,sandwichwidth,boltdiameter,holediameter,E_m,E_b,washerthickness,nwashers,aluminumthickness)
     A_m = sandwichlength*sandwichwidth - (pi/4)*holediameter^2
     A_b = (pi/4)*boltdiameter^2
-    L_m = sandwichthickness
     L_b = sandwichthickness + 2*aluminumthickness + nwashers*washerthickness
-    delta_mp = Preload*L_m/(A_m*E_m)
-    delta_bp = Preload*L_b/(A_b*E_b)
-
-    #applied force for joint separation
-    separation_force = A_b*E_b*(delta_bp + delta_mp)/L_b
-
-    #applied force for sandwich failure
-    delta_squash = delta_mp - sigma_compressive*L_m/E_m
-    squash_force = A_b*E_b*delta_bp/L_b - A_m*E_m*delta_mp/L_m + delta_squash*(A_b*E_b/L_b + A_m*E_m/L_m)
-
-    #applied force for bolt failure
-    delta_bolt = sigma_tensile*L_b/E_b - delta_bp
-    bolt_break_force = A_b*E_b*delta_bp/L_b - A_m*E_m*delta_mp/L_m + delta_bolt*(A_b*E_b/L_b + A_m*E_m/L_m)
-    return separation_force, squash_force, bolt_break_force
+    j = bolted_joint(preload = Preload, bolt_stiffness = axial_stiffness(E_b, A_b, L_b),
+                     member_stiffness = axial_stiffness(E_m, A_m, sandwichthickness),
+                     bolt_strength = sigma_tensile*A_b, member_strength = sigma_compressive*A_m)
+    return j.separation, -j.crush, j.bolt_break
 end
 
 sandwichlength = 0.0256
@@ -78,12 +67,6 @@ squash_force = similar(separation_force)
 bolt_break_force = similar(separation_force)
 critical_forces_high = similar(separation_force)
 critical_forces_low = similar(separation_force)
-maximum_critical_force = 0.0
-minimum_critical_force = 0.0
-maxi = 0
-maxj = 0
-mini = 0
-minj = 0
 
 for i = 1:1:length(preloads)
     for j = 1:1:length(thicknesses)
@@ -99,10 +82,6 @@ for i = 1:1:length(preloads)
     end
 end
 
-#bestpreload = preloads[maxi]
-#bestthickness = thicknesses[maxj]
-println()
-#println("Preload: $bestpreload")
-#println("Thickness: $bestthickness")
-println("Critical load: $maximum_critical_force N")
+maximum_critical_force, best = findmax(critical_forces_high)
+println("Highest tensile strength: $(round(maximum_critical_force)) N at $(round(preloads[best[1]])) N preload and $(round(1000*thicknesses[best[2]], digits = 2)) mm thickness")
 p = plot_side_by_side_heatmaps(thicknesses*1000,preloads ./ 1000,0.001*critical_forces_high,-0.001*critical_forces_low; title0 = "Tensile Strength (kN)", title1 = "Compressive Strength (kN)", xlabel = "Sandwich Thickness (mm)", ylabel = "Bolt Pretension (kN)")
