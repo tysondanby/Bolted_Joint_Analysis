@@ -3,4 +3,4 @@ LMStructures = "0f36e65f-ce8d-488f-8baf-f937d49b0169"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [compat]
-LMStructures = "0.1"
+LMStructures = "0.1, 0.2"
