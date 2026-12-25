@@ -1,0 +1,29 @@
+# Bolted sandwich joint. Run: julia --project main.jl inputs.toml
+[requirement]
+tension_N = 3043.251          # outside tension the joint must carry
+
+[bolt]                        # #10-32 UNF
+diameter_m = 0.00479298       # 0.1887 in
+pitch_m = 0.00079375          # 1/32 in
+strength_Pa = 900e6           # assumed, no source
+E_Pa = 200e9
+preload_scatter = 0.25        # assumed fraction, torque-controlled tightening
+load_factors = [0.5, 1.0]     # how far into the stack the load enters; worst is used
+
+[washer]
+outer_diameter_m = 0.0095     # assumed: measure the fitted washer
+thickness_m = 0.002
+extra_count = 0               # washers added to the bolt length
+
+[stack]
+hole_diameter_m = 0.006604    # 0.26 in
+core_E_Pa = 3.8e9             # assumed, no source
+core_strength_Pa = 100e6      # assumed crushing strength, no source
+plate_material = "Aluminum 6061-T6"   # face plates, by LMStructures name
+plate_thickness_m = 0.001651
+
+[sweep]
+thickness_min_m = 0.00025
+thickness_max_m = 0.030
+thickness_step_m = 0.00025
+preload_points = 600
