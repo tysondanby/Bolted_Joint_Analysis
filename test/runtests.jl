@@ -33,6 +33,17 @@ include(joinpath(@__DIR__, "..", "main.jl"))
     # load entering only at head and nut (the old assumption) would allow far more
     @test solve(merge(p, (bolt_load_factors = [1.0],))).strongest > 10_000
 
+    # the shipped example and plot script run, and say what produced them
+    out = mktempdir() do dir
+        cd(dir) do
+            text = read(addenv(`$(Base.julia_cmd()) --project=$(dirname(@__DIR__))
+                               $(joinpath(@__DIR__, "..", "plot.jl"))`, "GKSwstype" => "100"), String)
+            @test isfile("joint.png")
+            text
+        end
+    end
+    @test occursin(r"Record \w+: commit \w+.*LMStructures \d", out)
+
     none = merge(p, (requirement_tension_N = 20000.0,))
     @test solve(none).best === nothing
     @test occursin("NO DESIGN MEETS THE REQUIREMENT", sprint(sheet, none, "test"))

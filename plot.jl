@@ -8,4 +8,4 @@ map_of(field, title) = heatmap(1000 .* r.cores, r.preloads ./ 1000, getfield.(r.
                                title, xlabel = "core thickness [mm]", ylabel = "nominal preload [kN]")
 savefig(plot(map_of(:tension, "tension capacity [kN]"), map_of(:crush, "compression limit [kN]");
              size = (1000, 400)), "joint.png")
-println("wrote joint.png")
+println("wrote joint.png\n", record_line(path))

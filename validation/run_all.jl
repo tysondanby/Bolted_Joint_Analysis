@@ -15,3 +15,4 @@ p = plot(P ./ 1000, closed ./ 1000; label = "preload / (1 - bolt share)", xlabel
          ylabel = "separation load [kN]")
 scatter!(p, P[1:10:end] ./ 1000, model[1:10:end] ./ 1000; label = "this script")
 savefig(p, joinpath(@__DIR__, "figures", "separation.png"))
+maximum(abs.(model[2:end] ./ closed[2:end] .- 1)) <= 1e-9 || error("FAILED: separation load differs from the closed form")
