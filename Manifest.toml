@@ -2,7 +2,7 @@
 
 julia_version = "1.12.5"
 manifest_format = "2.0"
-project_hash = "803a4d3ad261428cdc9289ab7be3faef177a1f28"
+project_hash = "12ce8e53761f4ba2903263a6dab096b699d38716"
 
 [[deps.AliasTables]]
 deps = ["PtrArrays", "Random"]
@@ -342,10 +342,10 @@ version = "0.1.0"
     Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [[deps.LMStructures]]
-deps = ["LMBase", "LinearAlgebra", "StaticArrays", "TOML", "Unitful"]
-git-tree-sha1 = "aa348ecac456e9c4cab5803b56fa8dd7ca25a0b1"
+deps = ["LMBase", "LinearAlgebra", "Random", "StaticArrays", "TOML", "Unitful"]
+git-tree-sha1 = "f2bf526606c8c4d1ae15bb3f304be5b517e7185e"
 uuid = "0f36e65f-ce8d-488f-8baf-f937d49b0169"
-version = "0.2.0"
+version = "0.3.0"
 
 [[deps.LaTeXStrings]]
 git-tree-sha1 = "dda21b8cbd6a6c40d9d02a73230f9d70fed6918c"

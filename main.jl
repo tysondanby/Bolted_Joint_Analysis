@@ -1,87 +1,123 @@
-using LMStructures, Plots
+# Preload and sandwich thickness of a bolted joint, worst case over the preload band.
+using LMStructures
+using TOML
 
-function plot_side_by_side_heatmaps(x, y, z0, z1; 
-                                    title0="Matrix Z0", 
-                                    title1="Matrix Z1", 
-                                    cmap=:viridis, 
-                                    xlabel="X Axis", 
-                                    ylabel="Y Axis")
-    
-    # Create the first heatmap
-    p1 = heatmap(x, y, z0, 
-                 title=title0, 
-                 color=cmap, 
-                 xlabel=xlabel, 
-                 ylabel=ylabel)
-    
-    # Create the second heatmap
-    p2 = heatmap(x, y, z1, 
-                 title=title1, 
-                 color=cmap, 
-                 xlabel=xlabel, 
-                 ylabel=ylabel)
-    
-    # Combine into a side-by-side layout (1 row, 2 columns)
-    # size=(width, height) in pixels
-    plot(p1, p2, layout=(1, 2))#, size=(900, 400))
-end
+const INPUT_KEYS = Dict(
+    "requirement" => ("tension_N",),
+    "bolt" => ("diameter_m", "pitch_m", "strength_Pa", "E_Pa", "preload_scatter", "load_factors"),
+    "washer" => ("outer_diameter_m", "thickness_m", "extra_count"),
+    "stack" => ("hole_diameter_m", "core_E_Pa", "core_strength_Pa", "plate_material", "plate_thickness_m"),
+    "sweep" => ("thickness_min_m", "thickness_max_m", "thickness_step_m", "preload_points"))
 
-
-# Outside loads [N] that open the joint, crush the sandwich (negative: compression) and break the bolt.
-# Two assumptions make this optimistic:
-#  - The full sandwich area carries the clamping load. Around a small bolt it spreads only as a cone
-#    (LMStructures.frustum_stiffness), so the real sandwich is softer and more highly loaded near the hole.
-#  - Bolt strength uses the full shank area. Threads leave less (LMStructures.tensile_stress_area):
-#    about 29 % less for a #10-32 bolt.
-function getfailuremodes(Preload,sandwichthickness,sandwichlength,sandwichwidth,boltdiameter,holediameter,E_m,E_b,washerthickness,nwashers,aluminumthickness)
-    A_m = sandwichlength*sandwichwidth - (pi/4)*holediameter^2
-    A_b = (pi/4)*boltdiameter^2
-    L_b = sandwichthickness + 2*aluminumthickness + nwashers*washerthickness
-    j = bolted_joint(preload = Preload, bolt_stiffness = axial_stiffness(E_b, A_b, L_b),
-                     member_stiffness = axial_stiffness(E_m, A_m, sandwichthickness),
-                     bolt_strength = sigma_tensile*A_b, member_strength = sigma_compressive*A_m)
-    return j.separation, -j.crush, j.bolt_break
-end
-
-sandwichlength = 0.0256
-sandwichwidth = 0.0768
-aluminumthickness = 0.001651
-E_m = 3.8E9
-E_b = 200E9
-washerthickness = 0.002
-nwashers = 0
-boltdiameter = .1887*0.0254
-holediameter = .26*0.0254
-sigma_compressive = 100E6
-sigma_tensile = 900E6
-
-apply_limit_strength = true
-minimum_required_tensile_strength = 3043.251
-
-maxpreload = sigma_tensile*(pi/4)*boltdiameter^2 #Max preload is torque-to-yeild
-preloads = collect(range(0,maxpreload,1000))#N
-thicknesses = collect(0:0.00025:0.03)#m
-
-separation_force = zeros((length(preloads),length(thicknesses)))
-squash_force = similar(separation_force)
-bolt_break_force = similar(separation_force)
-critical_forces_high = similar(separation_force)
-critical_forces_low = similar(separation_force)
-
-for i = 1:1:length(preloads)
-    for j = 1:1:length(thicknesses)
-        separation_force[i,j], squash_force[i,j], bolt_break_force[i,j] = getfailuremodes(preloads[i],thicknesses[j],sandwichlength,sandwichwidth,boltdiameter,holediameter,E_m,E_b,washerthickness,nwashers,aluminumthickness)
-        critical_forces_high[i,j] = minimum([separation_force[i,j], bolt_break_force[i,j]])
-        critical_forces_low[i,j] = squash_force[i,j]
-
-        #joint failure check
-        if !(critical_forces_low[i,j] < 0.0) || !(critical_forces_high[i,j] > 0.0) || ((apply_limit_strength == true) && critical_forces_high[i,j] < minimum_required_tensile_strength)
-            critical_forces_high[i,j] = 0.0
-            critical_forces_low[i,j] = 0.0
+"Read an input file into one NamedTuple keyed `section_key`; unknown or missing keys are errors."
+function read_inputs(path)
+    data = TOML.parsefile(path)
+    for (section, table) in data
+        haskey(INPUT_KEYS, section) || error("$path: unknown section [$section]")
+        for key in keys(table)
+            key in INPUT_KEYS[section] || error("$path: unknown key \"$key\" in [$section]")
         end
     end
+    values = Pair{Symbol,Any}[]
+    for (section, names) in INPUT_KEYS, key in names
+        haskey(get(data, section, Dict()), key) || error("$path: missing \"$key\" in [$section]")
+        push!(values, Symbol(section, "_", key) => data[section][key])
+    end
+    return (; values...)
 end
 
-maximum_critical_force, best = findmax(critical_forces_high)
-println("Highest tensile strength: $(round(maximum_critical_force)) N at $(round(preloads[best[1]])) N preload and $(round(1000*thicknesses[best[2]], digits = 2)) mm thickness")
-p = plot_side_by_side_heatmaps(thicknesses*1000,preloads ./ 1000,0.001*critical_forces_high,-0.001*critical_forces_low; title0 = "Tensile Strength (kN)", title1 = "Compressive Strength (kN)", xlabel = "Sandwich Thickness (mm)", ylabel = "Bolt Pretension (kN)")
+thread_area(p) = tensile_stress_area(p.bolt_diameter_m, p.bolt_pitch_m; series = :unified)
+
+washer_area(p) = pi / 4 * (p.washer_outer_diameter_m^2 - p.stack_hole_diameter_m^2)
+
+"Bolt and clamped-stack stiffness [N/m] for a core thickness [m]. The load spreads as a 30 degree cone."
+function stiffnesses(p, core)
+    al = p.stack_plate_thickness_m
+    E_plate = material(p.stack_plate_material; warn = false).model.E
+    length = core + 2al + p.washer_extra_count * p.washer_thickness_m
+    bolt = axial_stiffness(p.bolt_E_Pa, thread_area(p), length)
+    face = p.washer_outer_diameter_m
+    plate = frustum_stiffness(E_plate, al, p.stack_hole_diameter_m, face)
+    half = frustum_stiffness(p.stack_core_E_Pa, core / 2, p.stack_hole_diameter_m, face + 2al * tand(30))
+    member = 1 / (2 / plate + 2 / half)      # symmetric about mid-thickness
+    return (; bolt, member)
+end
+
+"Worst-case capacities [N] at a nominal preload [N] and core thickness [m]."
+function capacity(p, preload, core)
+    k = stiffnesses(p, core)
+    s = p.bolt_preload_scatter
+    cases = map(p.bolt_load_factors) do n
+        bolted_joint(preload = (preload * (1 - s), preload * (1 + s)), bolt_stiffness = k.bolt,
+                     member_stiffness = k.member, bolt_strength = p.bolt_strength_Pa * thread_area(p),
+                     member_strength = p.stack_core_strength_Pa * washer_area(p), load_factor = n)
+    end
+    return (tension = minimum(c.tension for c in cases), separation = minimum(c.separation for c in cases),
+            bolt_break = minimum(c.bolt_break for c in cases), crush = minimum(c.crush for c in cases))
+end
+
+"Sweep preload and thickness. `best` is `nothing` when no design meets the requirement."
+function solve(p)
+    top = min(p.bolt_strength_Pa * thread_area(p), p.stack_core_strength_Pa * washer_area(p)) /
+          (1 + p.bolt_preload_scatter)
+    preloads = range(0, top; length = Int(p.sweep_preload_points))
+    cores = p.sweep_thickness_min_m:p.sweep_thickness_step_m:p.sweep_thickness_max_m
+    results = [capacity(p, P, t) for P in preloads, t in cores]
+    # Balance the two ways to fail: the smaller of the tension margin and the washer crushing margin at the
+    # top of the preload band is made as large as possible (then the thinnest core)
+    crush_margin(i) = p.stack_core_strength_Pa * washer_area(p) /
+                      max(preloads[i[1]] * (1 + p.bolt_preload_scatter), eps())
+    score(i) = (round(min(results[i].tension / p.requirement_tension_N, crush_margin(i)); digits = 3), -i[2])
+    ok = filter(i -> results[i].tension >= p.requirement_tension_N, vec(CartesianIndices(results)))
+    best = isempty(ok) ? nothing : begin
+        i = ok[argmax(map(score, ok))]
+        (preload = preloads[i[1]], thickness = cores[i[2]], results[i]...)
+    end
+    return (; best, preloads, cores, results,
+            strongest = maximum(r.tension for r in results))
+end
+
+"One-page sheet: inputs, assumptions, result and validation tier."
+function sheet(io, p, source)
+    r = solve(p)
+    println(io, "Bolted sandwich joint (inputs: $source)\n\nInputs")
+    for (name, value) in pairs(p)
+        println(io, "  ", rpad(name, 28), value)
+    end
+    println(io, """
+
+    Assumptions
+      Bolt strength, core modulus and crushing strength have no source.
+      Washer diameter and preload scatter are assumed, not measured.
+      The washer face carries the crushing load (no spreading through the face plate is credited).
+      No bending, prying, shear, creep or loss of preload.
+
+    Sources
+      LMStructures tensile_stress_area, frustum_stiffness (Shigley eq. 8-19) and bolted_joint.
+
+    Result (worst case over the preload band and load factors)""")
+    if r.best === nothing
+        println(io, "  NO DESIGN MEETS THE REQUIREMENT of $(round(Int, p.requirement_tension_N)) N ",
+                "(strongest: $(round(Int, r.strongest)) N)")
+    else
+        b = r.best
+        println(io, "  nominal preload    $(round(Int, b.preload)) N +/- $(round(Int, 100 * p.bolt_preload_scatter)) %")
+        println(io, "  core thickness     $(round(1000 * b.thickness; digits = 2)) mm")
+        println(io, "  tension capacity   $(round(Int, b.tension)) N (required $(round(Int, p.requirement_tension_N)) N)")
+        println(io, "  opens at           $(round(Int, b.separation)) N")
+        hi = b.preload * (1 + p.bolt_preload_scatter)
+        println(io, "  washer crushing    $(round(p.stack_core_strength_Pa * washer_area(p) / hi; digits = 2)) ",
+                "times the top of the preload band")
+        println(io, "  compression limit  $(round(Int, b.crush)) N of outside load on the joint, after preload")
+        println(io, "  load entry assumed as ", join(p.bolt_load_factors, " and "), " of the stack; ",
+                "a lower factor lowers the opening load")
+    end
+    println(io, "\nValidation: tier 2 for the joint algebra only; stiffness and strength inputs are tier 1. " *
+                "No load test. See VALIDATIONS.md.")
+    return r
+end
+
+if abspath(PROGRAM_FILE) == @__FILE__
+    path = isempty(ARGS) ? joinpath(@__DIR__, "inputs.toml") : ARGS[1]
+    sheet(stdout, read_inputs(path), path)
+end

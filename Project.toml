@@ -1,6 +1,9 @@
 [deps]
 LMStructures = "0f36e65f-ce8d-488f-8baf-f937d49b0169"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [compat]
-LMStructures = "0.1, 0.2"
+LMStructures = "0.3"
+TOML = "1"
