@@ -16,6 +16,15 @@ Results below were run on 2026-12-25 on the `review-fixes` branch (LMStructures 
 | Cone stiffness of the clamped stack (LMStructures `frustum_stiffness`) | 1 | far below the full-area value | not assessed | Measured joint stiffness |
 | Bolt and washer-face strength | 1 | thread and annulus areas | not assessed | Sourced or measured strengths |
 
+## Uncertainty of the errors above
+
+"Not known" means no source gives it and it has not been estimated.
+
+| Check | Data (reference) | Input | Numerical |
+|---|---|---|---|
+| Separation load against closed form | none: analytical reference | does not enter: both use the same inputs | round-off (2e-16) |
+| Cone stiffness, strengths, capacities | no reference | not known: preload scatter of 25 % is assumed and applied as a worst case | preload and core sweeps are stepped; step error not assessed |
+
 ## How to run
 
     julia --project=. test/runtests.jl          # tier 1, about a minute
