@@ -1,6 +1,7 @@
 # Preload and sandwich thickness of a bolted joint, worst case over the preload band.
 using LMStructures
 using TOML
+using LMBase: run_record
 
 const INPUT_KEYS = Dict(
     "requirement" => ("tension_N",),
@@ -117,7 +118,16 @@ function sheet(io, p, source)
     return r
 end
 
+"One line saying what produced a result, to keep with a saved copy of the sheet."
+function record_line(path)
+    r = run_record(tool = "Bolted_Joint_Analysis", files = [path], tool_dir = @__DIR__)
+    return string("Record ", r["id"], ": commit ", first(get(r, "commit", "unknown"), 12),
+                  get(r, "dirty", false) ? " (modified)" : "", ", LMStructures ", r["packages"]["LMStructures"]["version"],
+                  ", Julia ", r["julia"], ", ", r["date"], ", input sha256 ", first(only(values(r["files"])), 12))
+end
+
 if abspath(PROGRAM_FILE) == @__FILE__
     path = isempty(ARGS) ? joinpath(@__DIR__, "inputs.toml") : ARGS[1]
     sheet(stdout, read_inputs(path), path)
+    println(record_line(path))
 end
